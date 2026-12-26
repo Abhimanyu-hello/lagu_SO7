@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kita - Sheila on 7</title>
+<style>
+  :root {
+    --navy: #0a1020;
+    --navy2: #12203a;
+    --amber: #f4b860;
+    --coral: #e8795a;
+    --cream: #fbefd9;
+    --sky: #8fb8e8;
+    --muted: #6f7d99;
+    --line: rgba(244, 184, 96, .2);
+    --serif: Georgia, "Palatino Linotype", "Book Antiqua", serif;
+    --mono: Consolas, "Cascadia Code", "SF Mono", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; color: var(--cream); font-family: var(--mono); }
+
+  body {
+    background:
+      radial-gradient(90% 60% at 50% 115%, rgba(232, 121, 90, .38), transparent 62%),
+      radial-gradient(60% 45% at 88% -5%, rgba(143, 184, 232, .14), transparent 60%),
+      radial-gradient(50% 40% at 8% 100%, rgba(244, 184, 96, .12), transparent 60%),
+      linear-gradient(180deg, #080d1b, #101c34);
+  }
+  /* butiran halus seperti foto film */
+  body::after {
+    content: ""; position: fixed; inset: 0; pointer-events: none; opacity: .07; mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+  }
+
+  #stage { position: fixed; inset: 0; display: grid; place-items: center; perspective: 1400px; padding: 16px; }
+  #rig { width: min(1000px, 94vw); transform-style: preserve-3d;
+    transition: transform 2.2s cubic-bezier(.22, .8, .3, 1); }
+
+  /* ---------- Kepala: judul & artis ---------- */
+  .head { display: flex; align-items: baseline; gap: 16px; margin: 0 6px 16px; flex-wrap: wrap; }
+  .head .judul { font-family: var(--serif); font-style: italic; font-size: clamp(26px, 4.4vw, 44px);
+    letter-spacing: .01em; color: var(--cream); }
+  .head .artis { font-size: clamp(10px, 1.4vw, 13px); letter-spacing: .32em; text-transform: uppercase; color: var(--amber); }
+
+  /* ---------- Jendela editor ---------- */
+  .window {
+    background: rgba(18, 32, 58, .66); border: 1px solid var(--line); border-radius: 14px;
+    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+    box-shadow: 0 40px 90px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .05); overflow: hidden;
+  }
+  .titlebar { display: flex; align-items: center; gap: 8px; padding: 11px 16px;
+    background: rgba(8, 13, 27, .5); border-bottom: 1px solid var(--line); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; }
+  .dot:nth-child(1) { background: var(--coral); } .dot:nth-child(2) { background: var(--amber); } .dot:nth-child(3) { background: var(--sky); }
+  .tab { margin-left: 14px; font-size: 12px; color: var(--cream); letter-spacing: .04em; }
+  .tab small { color: var(--amber); margin-left: 6px; }
+  .tb-right { margin-left: auto; font-size: 11px; color: var(--muted); letter-spacing: .06em; }
+
+  /* ---------- Area lirik ---------- */
+  #viewport {
+    --fs: clamp(11px, 2.35vw, 24px);
+    --L: calc(var(--fs) * 2.25);
+    --rows: 5; --shift: 0;
+    position: relative; overflow: hidden; font-size: var(--fs);
+    height: calc(var(--L) * var(--rows)); margin: 22px 0;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 28%, #000 100%);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 28%, #000 100%);
+  }
+  #track { position: absolute; left: 0; right: 0; top: 0;
+    transform: translateY(calc(var(--L) * var(--shift) * -1));
+    transition: transform .8s cubic-bezier(.22, .8, .3, 1); }
+  .line { display: flex; height: var(--L); line-height: var(--L); white-space: pre; opacity: 0;
+    transition: opacity .8s ease; border-left: 2px solid transparent; }
+  .line.now { background: linear-gradient(90deg, rgba(244, 184, 96, .10), transparent 70%); border-left-color: var(--amber); }
+  .ln { flex: 0 0 4em; text-align: right; padding-right: 1.5em; color: var(--muted); user-select: none; }
+  .line.now .ln { color: var(--amber); }
+  .src { flex: 1; overflow: hidden; padding-right: 1.4em; }
+  .kw { color: var(--coral); } .fn { color: var(--sky); } .str { color: var(--cream); }
+  .cm { color: var(--muted); font-style: italic; } .var { color: var(--amber); } .op { color: #9fb0d4; }
+  .cursor { display: inline-block; width: .5em; height: 1.1em; background: var(--amber);
+    vertical-align: text-bottom; margin-left: 2px; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* ---------- Pemutar ---------- */
+  .player { display: flex; align-items: center; gap: 16px; margin: 18px 6px 0; }
+  .vinyl { flex: 0 0 auto; width: 46px; height: 46px; border-radius: 50%;
+    background:
+      radial-gradient(circle, #0a1020 0 5%, var(--amber) 6% 21%, #1a1208 22% 25%, transparent 26%),
+      repeating-radial-gradient(circle, #090d18 0 2px, #17203a 3px 4px);
+    box-shadow: 0 0 0 1px var(--line), 0 6px 18px rgba(0, 0, 0, .45);
+    animation: spin 5s linear infinite; animation-play-state: paused; }
+  body.playing .vinyl { animation-play-state: running; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .meta { flex: 0 0 auto; line-height: 1.35; }
+  .meta b { display: block; font-family: var(--serif); font-style: italic; font-weight: 400; font-size: 15px; }
+  .meta span { font-size: 10px; letter-spacing: .24em; text-transform: uppercase; color: var(--muted); }
+  .bar { flex: 1; height: 3px; background: rgba(255, 255, 255, .12); border-radius: 3px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--amber), var(--coral)); }
+  .time { flex: 0 0 auto; font-size: 11px; color: var(--muted); letter-spacing: .06em; font-variant-numeric: tabular-nums; }
+
+  /* ---------- Layar mulai ---------- */
+  #start { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 20px; overflow: auto;
+    background:
+      radial-gradient(80% 55% at 50% 110%, rgba(232, 121, 90, .4), transparent 62%),
+      linear-gradient(180deg, #080d1b, #101c34); }
+  #start .card { text-align: center; max-width: 520px; width: 100%; }
+  .eyebrow { font-size: 11px; letter-spacing: .4em; text-transform: uppercase; color: var(--amber); }
+  .big { font-family: var(--serif); font-style: italic; font-weight: 400; font-size: clamp(54px, 13vw, 110px);
+    line-height: 1.05; margin: 10px 0 4px; }
+  .artist { font-size: 13px; letter-spacing: .36em; text-transform: uppercase; color: var(--sky); margin-bottom: 30px; }
+  .hint { font-size: 12px; color: var(--muted); line-height: 1.7; margin-top: 10px; }
+  button { font: inherit; cursor: pointer; border: 0; color: #1a1208; font-weight: 700; letter-spacing: .12em;
+    text-transform: uppercase; font-size: 13px; padding: 14px 38px; border-radius: 999px;
+    background: linear-gradient(90deg, var(--amber), var(--coral)); box-shadow: 0 10px 30px rgba(232, 121, 90, .35);
+    transition: transform .2s ease; }
+  button:hover { transform: translateY(-2px); }
+  button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  [hidden] { display: none !important; }
+  .spd { padding: 8px 18px; font-size: 12px; }
+  .spd.act { border-color: var(--amber); color: var(--amber); }
+
+  /* Tampilan lirik: satu baris besar di tengah */
+  .lyricview { display: none; text-align: center; margin: 6px 6px 4px; }
+  body.mode-lirik .lyricview { display: block; }
+  body.mode-lirik .window { display: none; }
+  #lvCnt { font-size: 11px; letter-spacing: .3em; text-transform: uppercase; color: var(--amber); min-height: 1.4em; }
+  #lvCur { position: relative; height: clamp(150px, 24vw, 250px); }
+  .lv-line { position: absolute; inset: 0; display: grid; place-items: center; padding: 0 12px; }
+  .lv-line .txt { font-family: var(--serif); font-style: italic; font-size: clamp(26px, 5.4vw, 58px);
+    line-height: 1.25; color: var(--cream); max-width: 18em; }
+  .lv-line .w { display: inline-block; opacity: 0; transform: translateY(8px);
+    transition: opacity .5s ease, transform .5s ease; }
+  .lv-line .w.on { opacity: 1; transform: none; }
+  .lv-line.in { animation: lvIn .8s ease both; }
+  .lv-line.out { animation: lvOut .8s ease both; }
+  @keyframes lvIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  @keyframes lvOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-14px); } }
+  #lvNxt { color: var(--muted); font-size: clamp(11px, 1.7vw, 15px); min-height: 1.6em; margin-top: 4px; }
+
+  .btns { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  button.ghost { background: transparent; color: var(--cream); border: 1px solid var(--line); box-shadow: none; }
+  textarea { width: 100%; height: 170px; resize: vertical; font: 13px/1.6 var(--mono); color: var(--cream);
+    background: rgba(8, 13, 27, .7); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+  textarea:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+  #sync { position: fixed; inset: 0; z-index: 9; display: none; place-items: center; padding: 20px; overflow: auto;
+    background: radial-gradient(80% 55% at 50% 110%, rgba(232, 121, 90, .34), transparent 62%), linear-gradient(180deg, #080d1b, #101c34); }
+  #sync.on { display: grid; }
+  #sync .card { text-align: center; max-width: 640px; width: 100%; }
+  #syncCnt { font-size: 11px; letter-spacing: .3em; text-transform: uppercase; color: var(--amber); margin-top: 14px; }
+  #syncCur { font-family: var(--serif); font-style: italic; font-size: clamp(24px, 5vw, 44px); line-height: 1.25;
+    margin: 18px 0 10px; min-height: 2.5em; display: grid; place-items: center; }
+  #syncNxt { color: var(--muted); font-size: 14px; min-height: 1.5em; margin-bottom: 18px; }
+  #syncTime { font-size: 12px; color: var(--sky); letter-spacing: .1em; margin-bottom: 20px; font-variant-numeric: tabular-nums; }
+  #tapBtn { padding: 20px 64px; font-size: 15px; }
+  #syncOut { margin-top: 18px; text-align: left; }
+  #syncOut button { margin-top: 12px; }
+  #note { color: var(--amber); font-size: 12px; min-height: 1.2em; margin-top: 14px; }
+
+  #end { position: fixed; bottom: 26px; left: 0; right: 0; text-align: center; z-index: 5;
+    opacity: 0; pointer-events: none; transition: opacity 1.2s ease; }
+  #end.show { opacity: 1; pointer-events: auto; }
+
+  @media (max-width: 560px) { .meta { display: none; } .titlebar .tab { margin-left: 6px; } }
+  @media (prefers-reduced-motion: reduce) {
+    #rig, #track, .line, .lv-line .w { transition: none; } .lv-line.in, .lv-line.out { animation: none; } .cursor, .vinyl { animation: none; } button:hover { transform: none; }
+  }
+</style>
+</head>
+<body>
+
+<audio id="song" src="lagu.mp3" preload="auto"></audio>
+
+<!-- ======= Layar mulai ======= -->
+<div id="start">
+  <div class="card">
+    <div class="eyebrow">Lirik Coding</div>
+    <h1 class="big" id="startJudul">Kita</h1>
+    <div class="artist" id="startArtis">Sheila on 7</div>
+
+
+    <div class="btns">
+      <button id="startBtn">Putar</button>
+      <button id="syncBtn" class="ghost">Mode Sinkron</button>
+    </div>
+    <p class="hint">Taruh <b>lagu.mp3</b> di folder yang sama dengan file ini. Tanpa lagu, animasi tetap jalan tanpa suara.</p>
+    <div id="note"></div>
+  </div>
+</div>
+
+<!-- ======= Panggung ======= -->
+<div id="stage">
+  <div id="rig">
+    <div class="head">
+      <span class="judul" id="judul">Kita</span>
+      <span class="artis" id="artis">Sheila on 7</span>
+    </div>
+
+    <div class="lyricview" id="lyricView">
+      <div id="lvCnt"></div>
+      <div id="lvCur"></div>
+      <div id="lvNxt"></div>
+    </div>
+
+    <div class="window">
+      <div class="titlebar">
+        <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+        <span class="tab"><span id="tabName">kita.html</span><small>U</small></span>
+        <span class="tb-right" id="pos">Ln 1, Col 1</span>
+      </div>
+      <div id="viewport"><div id="track"></div></div>
+    </div>
+
+    <div class="player">
+      <div class="vinyl" aria-hidden="true"></div>
+      <div class="meta"><b id="metaJudul">Kita</b><span id="metaArtis">Sheila on 7</span></div>
+      <div class="bar"><i id="fill"></i></div>
+      <div class="time" id="time">0:00 / 0:00</div>
+    </div>
+  </div>
+</div>
+
+<div id="end"><button id="again">Putar lagi</button></div>
+
+<!-- ======= Mode Sinkron ======= -->
+<div id="sync">
+  <div class="card">
+    <div class="eyebrow">Mode Sinkron</div>
+    <p class="hint" id="syncInfo">Dengarkan lagunya, lalu tekan <b>SPASI</b> (atau tombol Tap) tepat saat baris di bawah mulai dinyanyikan. Backspace untuk mengulang baris sebelumnya.</p>
+    <div id="syncCnt"></div>
+    <div id="syncCur"></div>
+    <div id="syncNxt"></div>
+    <div id="syncTime">0:00</div>
+    <div class="btns" id="speedBtns" style="margin-bottom:16px">
+      <button class="ghost spd" data-r="0.5">0.5x</button>
+      <button class="ghost spd act" data-r="0.75">0.75x</button>
+      <button class="ghost spd" data-r="1">1x</button>
+    </div>
+    <div class="btns" id="syncBtns">
+      <button id="tapBtn">Tap</button>
+      <button id="undoBtn" class="ghost">Ulang baris sebelumnya</button>
+      <button id="stopBtn" class="ghost">Selesai di sini</button>
+    </div>
+    <div id="syncOut" hidden>
+      <textarea id="outTxt" readonly spellcheck="false"></textarea>
+      <p class="hint" id="syncWarn"></p>
+      <div class="btns"><button id="copyBtn">Salin hasil</button><button id="redoBtn" class="ghost">Sinkron ulang</button></div>
+      <p class="hint">Selesai. Hapus seluruh isi di antara tanda backtick pada <b>const LIRIK</b> di dalam kode, lalu tempel hasil ini di sana. Waktunya sudah pas dengan lagu.</p>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   PENGATURAN
+   ============================================================ */
+const JUDUL_LAGU = "Kita";
+const ARTIS = "Sheila on 7";
+const TAMPILAN = "kode";           // "kode" = diketik seperti editor, "lirik" = satu baris besar di tengah
+const MAX_VISIBLE_LINES = 5;       // jumlah baris yang terlihat sekaligus
+const MULAI_DETIK = 0;             // lirik pertama mulai di detik ke berapa
+const GESER_DETIK = 0;             // geser semua lirik: minus = lebih cepat, plus = lebih lambat (mis. -0.3)
+const SYNC_OFFSET = 0.15;          // koreksi waktu reaksi saat tap di Mode Sinkron
+const MUNCUL_DULUAN = 0.8;         // lirik mulai muncul sekian detik SEBELUM dinyanyikan (naikkan kalau masih telat)
+const MAX_KETIK_DETIK = 0.9;       // satu baris selesai diketik dalam sekian detik paling lama
+const AKHIR_DETIK = null;          // lirik terakhir selesai di detik ke berapa (null = ikut durasi lagu)
+
+/* ---- TEMPEL LIRIKMU DI SINI ----
+   - Satu baris = satu lirik.
+   - Baris kosong = jeda antar bagian lagu (bait, reff).
+   - Waktu dibagi otomatis mengikuti durasi lagu.
+   - Mau atur waktu sendiri? Tulis di depan baris:  12.5 | teks lirik
+   - Jangan pakai tanda ` (backtick) di dalam lirik. */
+const LIRIK = `
+4.0 | Di saat kita bersama
+10.3 | Di waktu kita tertawa, menangis, merenung
+15.6 | Oleh cinta
+19.6 | Kau coba hapuskan rasa
+25.7 | Rasa di mana kau melayang jauh dari jiwaku
+31.5 | Juga mimpiku
+34.3 | Biarlah, biarlah
+39.1 | Hariku dan harimu
+42.4 | Terbelenggu satu
+46.0 | Oleh ucapan manismu
+53.4 | Dan kau bisikkan kata cinta
+`;
+
+let LYRICS = [];
+/* ============================================================ */
+
+const $ = id => document.getElementById(id);
+const song = $("song"), track = $("track"), viewport = $("viewport"), rig = $("rig");
+
+document.title = JUDUL_LAGU + " - " + ARTIS;
+["judul", "startJudul", "metaJudul"].forEach(id => $(id).textContent = JUDUL_LAGU);
+["artis", "startArtis", "metaArtis"].forEach(id => $(id).textContent = ARTIS);
+$("tabName").textContent = JUDUL_LAGU.toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".html";
+viewport.style.setProperty("--rows", MAX_VISIBLE_LINES);
+document.body.classList.add(TAMPILAN === "kode" ? "mode-kode" : "mode-lirik");
+
+let useAudio = false, t0 = 0, nextIdx = 0, lineNo = 0, typing = 0, finished = false;
+const rows = [];
+const cursor = document.createElement("span");
+cursor.className = "cursor";
+
+/* ---------- Membaca lirik ---------- */
+function parseLirik(raw) {
+  const items = []; let jeda = false;
+  for (const l of raw.split(/\r?\n/)) {
+    const s = l.trim();
+    if (!s) { jeda = true; continue; }
+    if (s[0] === "#") continue;
+    const m = s.match(/^(\d+(?:[.,]\d+)?)\s*\|\s*(.+)$/);
+    items.push({ t: m ? parseFloat(m[1].replace(",", ".")) : null, text: m ? m[2] : s, jeda });
+    jeda = false;
+  }
+  return items;
+}
+
+async function muatLirik() {
+  try {
+    const items = parseLirik(LIRIK);
+    if (!items.length) throw new Error("kosong");
+
+    if (useAudio && !(song.duration > 0)) {
+      await new Promise(res => { song.addEventListener("loadedmetadata", res, { once: true }); setTimeout(res, 1500); });
+    }
+    const akhir = AKHIR_DETIK ?? (song.duration > 0 ? song.duration - 3 : MULAI_DETIK + items.length * 3);
+    const bobot = items.map(it => Math.max(12, it.text.length) + (it.jeda ? 18 : 0));
+    const total = bobot.reduce((a, b) => a + b, 0);
+    let acc = 0;
+    items.forEach((it, i) => {
+      const auto = MULAI_DETIK + (acc / total) * Math.max(1, akhir - MULAI_DETIK);
+      acc += bobot[i];
+      if (it.t === null) it.t = auto;
+      it.type = i % 7 === 5 ? "var" : i % 5 === 3 ? "comment" : "sing";
+    });
+    items.forEach(it => { it.t = Math.max(0, it.t + GESER_DETIK - MUNCUL_DULUAN); });
+    items.sort((a, b) => a.t - b.t);
+    LYRICS = items;
+    return true;
+  } catch (e) { return false; }
+}
+
+/* ---------- Mengubah lirik jadi "kode" ---------- */
+function tokensFor(item, idx) {
+  const q = item.text.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  switch (item.type) {
+    case "comment": return [["cm", "// " + item.text]];
+    case "var": return [["kw", "const "], ["var", "baris" + (idx + 1)], ["op", " = "], ["str", '"' + q + '"'], ["op", ";"]];
+    default: return [["fn", "sing"], ["op", "("], ["str", '"' + q + '"'], ["op", ");"]];
+  }
+}
+
+function now() { return useAudio ? song.currentTime * 1000 : performance.now() - t0; }
+function totalMs() {
+  if (useAudio && song.duration > 0) return song.duration * 1000;
+  return LYRICS.length ? (LYRICS[LYRICS.length - 1].t + 4) * 1000 : 1;
+}
+function fmt(ms) { const s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+
+function moveCamera(n) {
+  const side = n % 2 === 0 ? 1 : -1;
+  const ry = side * (1.5 + Math.random() * 2);
+  const rx = -1 + Math.random() * 2;
+  const x = side * (4 + Math.random() * 8);
+  const y = -3 + Math.random() * 6;
+  rig.style.transform = `rotateY(${ry}deg) rotateX(${rx}deg) translate3d(${x}px, ${y}px, 0)`;
+}
+
+function layoutRows() {
+  viewport.style.setProperty("--shift", Math.max(0, rows.length - MAX_VISIBLE_LINES));
+  rows.forEach((r, i) => {
+    const d = rows.length - 1 - i;
+    r.style.opacity = d === 0 ? 1 : Math.max(0.1, 1 - d * 0.24);
+    r.classList.toggle("now", d === 0);
+  });
+}
+
+let lvTimers = [];
+function showLyric(i) {
+  const item = LYRICS[i];
+  lvTimers.forEach(clearTimeout); lvTimers = [];
+  const box = $("lvCur");
+  box.querySelectorAll(".lv-line.in").forEach(el => {
+    el.classList.remove("in"); el.classList.add("out");
+    setTimeout(() => el.remove(), 900);
+  });
+  const el = document.createElement("div");
+  el.className = "lv-line in";
+  const txt = document.createElement("p");
+  txt.className = "txt";
+  const words = item.text.split(/\s+/).filter(Boolean);
+  const spans = words.map(w => {
+    const sp = document.createElement("span");
+    sp.className = "w"; sp.textContent = w;
+    txt.append(sp, " ");
+    return sp;
+  });
+  el.appendChild(txt);
+  box.appendChild(el);
+
+  const nextT = i + 1 < LYRICS.length ? LYRICS[i + 1].t : item.t + 3;
+  const span = Math.min(MAX_KETIK_DETIK * 1000, Math.max(300, (nextT - item.t) * 1000 * 0.55));
+  const step = Math.min(280, span / Math.max(1, words.length));
+  spans.forEach((sp, k) => lvTimers.push(setTimeout(() => sp.classList.add("on"), k * step)));
+
+  $("lvCnt").textContent = "Baris " + (i + 1) + " / " + LYRICS.length;
+  $("lvNxt").textContent = i + 1 < LYRICS.length ? "Berikutnya: " + LYRICS[i + 1].text : "";
+}
+
+function startLine(i) {
+  if (TAMPILAN !== "kode") { showLyric(i); moveCamera(i + 1); return; }
+  const item = LYRICS[i];
+  const chars = [];
+  tokensFor(item, i).forEach(([cls, str]) => { for (const ch of str) chars.push([cls, ch]); });
+
+  const nextT = i + 1 < LYRICS.length ? LYRICS[i + 1].t : item.t + 3;
+  const windowMs = Math.max(400, (nextT - item.t) * 1000 * 0.7);
+  const ketikMs = Math.min(MAX_KETIK_DETIK * 1000, windowMs * 0.6);
+  const speed = item.speed || Math.min(60, Math.max(10, ketikMs / chars.length));
+
+  lineNo++;
+  const row = document.createElement("div");
+  row.className = "line";
+  const ln = document.createElement("span"); ln.className = "ln"; ln.textContent = lineNo;
+  const src = document.createElement("span"); src.className = "src";
+  row.append(ln, src);
+  track.appendChild(row);
+  rows.push(row);
+  requestAnimationFrame(layoutRows);
+  moveCamera(lineNo);
+
+  src.appendChild(cursor);
+  let k = 0, span = null, lastCls = "";
+  typing++;
+  (function step() {
+    if (k >= chars.length) { typing--; return; }
+    const [cls, ch] = chars[k++];
+    if (cls !== lastCls) { span = document.createElement("span"); span.className = cls; src.insertBefore(span, cursor); lastCls = cls; }
+    span.textContent += ch;
+    $("pos").textContent = `Ln ${lineNo}, Col ${k + 1}`;
+    setTimeout(step, speed);
+  })();
+}
+
+function tick() {
+  while (nextIdx < LYRICS.length && now() >= LYRICS[nextIdx].t * 1000) startLine(nextIdx++);
+  if (nextIdx < LYRICS.length || typing > 0) requestAnimationFrame(tick);
+}
+
+function progress() {
+  const n = now(), tot = totalMs();
+  $("fill").style.width = Math.min(100, (n / tot) * 100) + "%";
+  $("time").textContent = fmt(Math.min(n, tot)) + " / " + fmt(tot);
+  const lagiSelesai = n >= tot - 150 || (useAudio && song.ended);
+  if (lagiSelesai && nextIdx >= LYRICS.length && typing === 0) { selesai(); return; }
+  requestAnimationFrame(progress);
+}
+
+function selesai() {
+  if (finished) return;
+  finished = true;
+  document.body.classList.remove("playing");
+  setTimeout(() => $("end").classList.add("show"), 800);
+}
+
+$("startBtn").addEventListener("click", async () => {
+  const note = $("note");
+  note.textContent = "";
+  song.playbackRate = 1;
+  try { await song.play(); useAudio = true; }
+  catch (e) { useAudio = false; note.textContent = "lagu.mp3 tidak ditemukan, jalan tanpa suara."; }
+  const adaLirik = await muatLirik();
+  if (!adaLirik) {
+    song.pause(); song.currentTime = 0; useAudio = false;
+    note.textContent = "Isi bagian LIRIK di dalam kode dulu.";
+    return;
+  }
+  t0 = performance.now();
+  $("start").style.display = "none";
+  document.body.classList.add("playing");
+  requestAnimationFrame(tick);
+  requestAnimationFrame(progress);
+});
+
+$("again").addEventListener("click", () => location.reload());
+
+/* ============ MODE SINKRON ============ */
+let syncOn = false, syncItems = [], syncIdx = 0;
+
+function renderSync() {
+  const n = syncItems.length;
+  $("syncCnt").textContent = "Baris " + (syncIdx + 1) + " / " + n;
+  $("syncCur").textContent = syncItems[syncIdx].text;
+  $("syncNxt").textContent = syncIdx + 1 < n ? "Berikutnya: " + syncItems[syncIdx + 1].text : "Baris terakhir";
+}
+
+function syncLoop() {
+  if (!syncOn) return;
+  $("syncTime").textContent = fmt(song.currentTime * 1000);
+  requestAnimationFrame(syncLoop);
+}
+
+function tap() {
+  if (!syncOn) return;
+  syncItems[syncIdx].t = Math.max(0, song.currentTime - SYNC_OFFSET);
+  syncIdx++;
+  if (syncIdx >= syncItems.length) finishSync(); else renderSync();
+}
+
+function undoTap() {
+  if (!syncOn || syncIdx === 0) return;
+  syncIdx--;
+  const t = syncItems[syncIdx].t;
+  syncItems[syncIdx].t = null;
+  if (t !== null) song.currentTime = Math.max(0, t - 2);
+  renderSync();
+}
+
+function finishSync() {
+  if (!syncOn) return;
+  syncOn = false;
+  song.pause();
+  song.playbackRate = 1;
+  const out = [];
+  let done = 0;
+  syncItems.forEach(it => {
+    if (it.t === null) return;
+    if (it.jeda && out.length) out.push("");
+    out.push(it.t.toFixed(1) + " | " + it.text);
+    done++;
+  });
+  $("outTxt").value = out.join("\n");
+  $("syncBtns").hidden = true;
+  $("speedBtns").hidden = true;
+  $("syncCur").textContent = done ? "Selesai" : "Belum ada baris yang di-tap";
+  $("syncNxt").textContent = "";
+  $("syncCnt").textContent = "";
+  $("syncWarn").textContent = done < syncItems.length
+    ? done + " dari " + syncItems.length + " baris yang disinkronkan. Baris sisanya tidak dimasukkan. Kalau lagumu hanya potongan, hapus juga lirik yang tidak ada di potongan itu."
+    : "";
+  $("syncOut").hidden = false;
+}
+
+$("syncBtn").addEventListener("click", async () => {
+  const note = $("note");
+  const items = parseLirik(LIRIK);
+  if (!items.length) { note.textContent = "Isi bagian LIRIK di dalam kode dulu."; return; }
+  song.currentTime = 0;
+  song.playbackRate = 0.75;
+  try { await song.play(); }
+  catch (e) { note.textContent = "Mode Sinkron butuh lagu.mp3 di folder yang sama."; return; }
+  syncItems = items.map(it => ({ text: it.text, jeda: it.jeda, t: null }));
+  syncIdx = 0; syncOn = true;
+  if (document.activeElement) document.activeElement.blur();
+  $("start").style.display = "none";
+  $("sync").classList.add("on");
+  renderSync();
+  requestAnimationFrame(syncLoop);
+});
+
+song.addEventListener("ended", () => { if (syncOn) finishSync(); });
+$("tapBtn").addEventListener("click", e => { tap(); e.currentTarget.blur(); });
+$("undoBtn").addEventListener("click", e => { undoTap(); e.currentTarget.blur(); });
+$("stopBtn").addEventListener("click", e => { e.currentTarget.blur(); finishSync(); });
+$("redoBtn").addEventListener("click", () => location.reload());
+document.querySelectorAll(".spd").forEach(b => b.addEventListener("click", () => {
+  song.playbackRate = parseFloat(b.dataset.r);
+  document.querySelectorAll(".spd").forEach(x => x.classList.toggle("act", x === b));
+  b.blur();
+}));
+$("copyBtn").addEventListener("click", async () => {
+  const ta = $("outTxt");
+  try { await navigator.clipboard.writeText(ta.value); $("copyBtn").textContent = "Tersalin"; }
+  catch (e) { ta.select(); document.execCommand("copy"); $("copyBtn").textContent = "Tersalin"; }
+});
+document.addEventListener("keydown", e => {
+  if (!syncOn) return;
+  if (e.code === "Space" || e.code === "Enter") { e.preventDefault(); if (!e.repeat) tap(); }
+  else if (e.code === "Backspace") { e.preventDefault(); undoTap(); }
+});
+document.addEventListener("keyup", e => { if (syncOn && (e.code === "Space" || e.code === "Enter")) e.preventDefault(); });
+</script>
+</body>
+</html>
